@@ -158,9 +158,11 @@ textarea.in{resize:vertical;line-height:1.6}
 .rl li::before{content:"";width:9px;height:9px;border-radius:2px;background:var(--acc);margin-top:12px;justify-self:center}
 .rl li .rt{padding-top:4px}
 .rb{display:inline-flex;align-items:center;gap:2px;flex:none}
-.ntb{width:auto;min-width:38px;padding:0 7px;display:inline-flex;gap:3px;align-items:center;justify-content:center}
-.ntb.on{background:var(--soft);color:var(--acc)}
-.nc{font-size:12px;font-weight:700;color:var(--acc);line-height:1}
+.ntb{height:32px;padding:0 10px 0 9px;margin-inline-end:4px;display:inline-flex;gap:5px;align-items:center;flex:none;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--acc);font:inherit;font-size:13px;font-weight:700;line-height:1;cursor:pointer;white-space:nowrap}
+.ntb:hover,.ntb.on{background:var(--soft);border-color:var(--acc)}
+.ntb.has{background:var(--soft)}
+@media(max-width:600px){.tb .ntb{padding:0 8px;margin:0}.tb .ntb>span:not(.nc){display:none}}
+.nc{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--acc);color:var(--card);display:inline-grid;place-items:center;font-size:11px;font-weight:700;line-height:1}
 .ins{margin-top:8px;padding:8px 12px;border-radius:12px;background:var(--soft);display:grid;gap:2px;font-weight:400}
 .ct>.ins,.sr>.ins{grid-column:1/-1;margin-top:2px}
 .inn{display:flex;gap:4px 8px;align-items:baseline;flex-wrap:wrap;font-size:14px;line-height:1.7;padding:2px 0}
@@ -360,7 +362,7 @@ const isNew=d=>d&&(+d.at||0)>SEEN&&!mine(d)&&(d.by||d.bn);
 const nwp=d=>isNew(d)?'<span class="new">جديد</span>':'';
 const nm=(d,k='by',bk='bn')=>{const id=d[k];return (id&&P[id]&&P[id].name)||d[bk]||(id?'أحد الفريق':'')};
 const eb=(c,id)=>`<button class="eb" type="button" data-w data-act="edit" data-c="${c}" data-id="${esc(id)}" aria-label="تعديل">${ico('edit',18)}</button>`;
-const ntb=(c,id)=>{const k=c+':'+id,n=(NM[k]||[]).length;return `<button class="eb ntb ${OPEN===k?'on':''}" type="button" data-act="nt" data-k="${esc(k)}" aria-label="أضف ملاحظة" title="أضف ملاحظة">${ico('msg',18)}${n?`<span class="nc">${n}</span>`:''}</button>`};
+const ntb=(c,id)=>{const k=c+':'+id,n=(NM[k]||[]).length;return `<button class="ntb ${OPEN===k?'on':''} ${n?'has':''}" type="button" data-act="nt" data-k="${esc(k)}" aria-label="ملاحظة${n?' ('+n+')':''}" title="اكتب ملاحظة">${ico('msg',16)}<span>ملاحظة</span>${n?`<span class="nc">${n}</span>`:''}</button>`};
 const rb=(c,id)=>`<span class="rb" data-w>${ntb(c,id)}${eb(c,id)}</span>`;
 const nb=(c,id)=>{const k=c+':'+id,L=NM[k]||[],open=OPEN===k;if(!L.length&&!open)return '';const it=(S[c]||[]).find(x=>x.id===id)||{};
  return `<div class="ins">${L.map(d=>`<div class="inn ${isNew(d)?'isnew':''}"><span class="inb">${esc(nm(d)||'أحد الفريق')}</span><span class="int">${esc(d.t)}</span><span class="inm">${rel(d.at)}</span>${(mine(d)||EDIT)?`<button class="eb inx" type="button" data-w data-act="indel" data-id="${esc(d.id)}" aria-label="حذف الملاحظة">${ico('x',14)}</button>`:''}</div>`).join('')}${open?`<form class="inf" data-k="${esc(k)}" data-w><textarea class="in nin" data-k="${esc(k)}" rows="2" maxlength="800" placeholder="ملاحظة على «${esc(lbl(c,it))}»…">${esc(DRAFT[k]||'')}</textarea><div class="inf2"><button class="pri" type="submit">إضافة</button><button class="ghost" type="button" data-act="ntclose">إلغاء</button></div></form>`:''}</div>`};
@@ -445,8 +447,9 @@ function render(){const ae=document.activeElement;let fk=null,ss=0,se=0;if(ae&&a
  const fx=FOCUSNEW||fk;FOCUSNEW=null;if(fx){const el=[...document.querySelectorAll('.nin')].find(x=>x.dataset.k===fx);if(el){el.focus({preventScroll:!!fk});const L=el.value.length;try{fk?el.setSelectionRange(ss,se):el.setSelectionRange(L,L)}catch(e){}}}
  names()}
 async function addIN(k){const i=k.indexOf(':'),c=k.slice(0,i),id=k.slice(i+1);const el=[...document.querySelectorAll('.nin')].find(x=>x.dataset.k===k);const t=((el&&el.value)||DRAFT[k]||'').trim();if(!t||!db)return;
- const it=(S[c]||[]).find(x=>x.id===id)||{};DRAFT[k]='';OPEN=null;R();
- if(await w(()=>db.collection('inotes').add(stamp({c,iid:id,t}))))logIt(`أضاف ملاحظة على «${lbl(c,it)}» في ${CN[c]}: ${t.length>90?t.slice(0,90)+'…':t}`)}
+ const it=(S[c]||[]).find(x=>x.id===id)||{};DRAFT[k]='';OPEN=null;R();await addNote(c,id,it,t)}
+async function addNote(c,id,it,t){if(await w(()=>db.collection('inotes').add(stamp({c,iid:id,t}))))logIt(`أضاف ملاحظة على «${lbl(c,it)}» في ${CN[c]}: ${t.length>90?t.slice(0,90)+'…':t}`)}
+const NOTEF=`<label class="fd"><span>ملاحظة</span><textarea class="in" id="f__note" rows="2" maxlength="800" placeholder="اكتب أي شي… تطلع تحت العنصر باسمك"></textarea></label>`;
 let nmBusy=false;
 async function names(){if(!U||nmBusy)return;const ids=new Set();for(const c of COLS)for(const d of S[c]){if(d.by)ids.add(d.by);if(d.doneBy)ids.add(d.doneBy)}if(S.plan&&S.plan.by)ids.add(S.plan.by);const arr=[...ids];if(!arr.length)return;nmBusy=true;
  try{const ps=await U.profiles(arr);let ch=false;for(const id of arr){const p=ps[id]||{};if(!P[id]||P[id].name!==(p.name||'')){P[id]={name:p.name||'',color:p.color||''};ch=true}}if(ch)R()}catch(e){}nmBusy=false}
@@ -466,7 +469,7 @@ function field([k,l,t],d){const v=d[k];const p=S.plan||{};
 const pkBlock=x=>`<div class="pkb"><div class="two"><input class="in pn" placeholder="اسم الباقة" value="${esc(x.name)}"><input class="in pp" inputmode="numeric" placeholder="السعر بالريال" value="${x.price?fmt(x.price):''}"></div><textarea class="in pi" rows="4" placeholder="المخرجات، كل مخرج بسطر">${esc((x.items||[]).join('\n'))}</textarea><button type="button" class="ghost" data-act="pkdel" style="margin-top:6px">حذف الباقة</button></div>`;
 function openM(c,id){const sc=SC[c];if(!sc)return;const d=c==='plan'?(S.plan||{}):id?S[c].find(x=>x.id===id):{};if(!d)return;
  M={c,id,d:JSON.parse(JSON.stringify(d))};$('#mT').textContent=(c==='plan'?'':id?'تعديل ':'إضافة ')+sc.t;
- $('#mB').innerHTML=sc.f.map(f=>field(f,M.d)).join('');
+ $('#mB').innerHTML=sc.f.map(f=>field(f,M.d)).join('')+(c!=='plan'?NOTEF:'');
  const ex=!!id&&c!=='plan';$('#mDel').hidden=!ex;$('#mUp').hidden=!ex;$('#mDn').hidden=!ex;delete $('#mDel').dataset.sure;$('#mDel').textContent='حذف';
  $('#ov').classList.add('on');const f=$('#mB').querySelector('input,textarea');if(f&&!('ontouchstart' in window))f.focus()}
 function closeM(){$('#ov').classList.remove('on');M=null}
@@ -482,11 +485,11 @@ function editTxt(c,d,ch){const n=lbl(c,d);
  if(c==='tasks'&&'done' in ch)return (d.done?'أنجز المهمة «':'رجّع المهمة لغير منجزة «')+n+'»';
  if(c==='targets'&&ch.amt!==undefined)return `غيّر مبلغ «${n}» إلى ${fmt(d.amt)} ريال`;
  return `عدّل «${n}» في ${CN[c]}`}
-async function saveM(){if(!M)return;const o=readM(),{c,id,d}=M;
+async function saveM(){if(!M)return;const o=readM(),{c,id,d}=M,nt=(($('#f__note')||{}).value||'').trim();
  if(c==='plan'){const ch=diff(o,d);closeM();if(!Object.keys(ch).length)return;if(await w(()=>S.plan?db.doc('plan/main').update(stamp(ch)):db.doc('plan/main').set(stamp(o))))logIt('عدّل بيانات الخطة');return}
- if(id){const ch=diff(o,d);closeM();if(!Object.keys(ch).length)return;if(c==='tasks'&&'done' in ch){ch.doneBy=ME;ch.doneBn=BN||'';ch.doneAt=Date.now()}
-  if(await w(()=>db.doc(c+'/'+id).update(stamp(ch))))logIt(editTxt(c,{...d,...o},ch))}
- else{closeM();const body=stamp({...o,o:nextO(c)});if(c==='tasks'&&o.done){body.doneBy=ME;body.doneBn=BN||'';body.doneAt=Date.now()}if(await w(()=>db.collection(c).add(body)))logIt(`أضاف «${lbl(c,o)}» في ${CN[c]}`)}}
+ if(id){const ch=diff(o,d);closeM();if(Object.keys(ch).length){if(c==='tasks'&&'done' in ch){ch.doneBy=ME;ch.doneBn=BN||'';ch.doneAt=Date.now()}
+  if(await w(()=>db.doc(c+'/'+id).update(stamp(ch))))logIt(editTxt(c,{...d,...o},ch))}if(nt)await addNote(c,id,{...d,...o},nt)}
+ else{closeM();const body=stamp({...o,o:nextO(c)});if(c==='tasks'&&o.done){body.doneBy=ME;body.doneBn=BN||'';body.doneAt=Date.now()}let nid=null;if(await w(async()=>{nid=(await db.collection(c).add(body)).id})){await logIt(`أضاف «${lbl(c,o)}» في ${CN[c]}`);if(nt&&nid)await addNote(c,nid,o,nt)}}}
 async function delM(b){if(!M)return;if(!b.dataset.sure){b.dataset.sure='1';b.textContent='متأكد؟ اضغط مرة ثانية';return}
  const {c,id,d}=M;closeM();if(await w(()=>db.doc(c+'/'+id).delete())){const n=lbl(c,d);logIt(`حذف «${n}» من ${CN[c]}`);
  toast('انحذف «'+n+'»',async()=>{const body={...d};delete body.id;if(await w(()=>db.doc(c+'/'+id).set(body)))logIt(`رجّع «${n}» في ${CN[c]}`)})}}
