@@ -1,0 +1,46 @@
+name: sync
+# Saves the team's latest changes (from ntfy.sh) into the encrypted state on the "data" branch.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: data
+      - id: s
+        run: node app/tools/sync.cjs data/state.enc
+        env:
+          MNG_KEY: ${{ secrets.MNG_KEY }}
+      - name: save
+        if: steps.s.outputs.changed == '1'
+        run: |
+          cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.enc
+          git commit --amend -m "state" --quiet
+          git push --force --quiet origin HEAD:data
+      - name: keep the schedule alive
+        run: |
+          cd app
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 3456000 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "keepalive" --quiet
+            git push --quiet origin HEAD:main
+          fi
