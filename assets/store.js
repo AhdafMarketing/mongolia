@@ -11,7 +11,7 @@
   const CONF = Object.assign({
     ntfy: 'https://ntfy.sh/',
     state: /\.github\.io$/.test(location.hostname)
-      ? 'https://raw.githubusercontent.com/AhdafMarketing/mongolia-2026/data/state.enc'
+      ? 'https://raw.githubusercontent.com/AhdafMarketing/mongolia/data/state.enc'
       : 'data/state.enc'
   }, window.MNG_CONF || {});
   const MAXOP = 2600, MAXMSG = 2800, RESEND = 6 * 36e5, DROP = 13 * 864e5;
@@ -28,14 +28,15 @@
 
   // ---- key from the link ----
   let RAW = null;
-  const m = /(?:^#|&)k=([A-Za-z0-9_-]{43})(?:&|$)/.exec(location.hash);
-  if (m) { RAW = m[1]; try { localStorage.setItem('mng-key', RAW); } catch (e) { } }
-  else { try { RAW = localStorage.getItem('mng-key'); } catch (e) { } if (RAW && !/^[A-Za-z0-9_-]{43}$/.test(RAW)) RAW = null; }
+  const CODE_RE = /^[2-9a-km-zA-HJ-NP-Z]{10}$/;
+  const m = /^#([2-9a-km-zA-HJ-NP-Z]{10})$/.exec(location.hash);
+  if (m) { RAW = m[1]; try { localStorage.setItem('mng-code', RAW); } catch (e) { } }
+  else { try { RAW = localStorage.getItem('mng-code'); } catch (e) { } if (RAW && !CODE_RE.test(RAW)) RAW = null; }
 
   const MNG = window.MNG = { status: RAW ? 'loading' : 'nokey', live: false, pending: 0, link: '', _subs: new Set(),
     on(fn) { this._subs.add(fn); fn(this); return () => this._subs.delete(fn); } };
   const tell = () => { for (const f of MNG._subs) try { f(MNG); } catch (e) { } };
-  if (RAW) MNG.link = location.origin + location.pathname + '#k=' + RAW;
+  if (RAW) MNG.link = location.origin + location.pathname + '#' + RAW;
 
   let KEY = null, TOPIC = '', st = C.empty(), remote = false, ready = null;
   let out = [], sent = [];
@@ -155,7 +156,7 @@
     if (!r.ok) return false;
     let o;
     try { o = await dec('s1.', await r.text()); }
-    catch (e) { MNG.status = 'badkey'; ls.del('mng-key'); tell(); const er = new Error('bad key'); er.code = 'badkey'; failAll(er); return false; }
+    catch (e) { MNG.status = 'badkey'; ls.del('mng-code'); tell(); const er = new Error('bad key'); er.code = 'badkey'; failAll(er); return false; }
     const first = !remote; remote = true;
     const seen = o.seen || {};
     C.join(st, o);
@@ -177,8 +178,12 @@
   setInterval(() => { if (KEY && document.visibilityState === 'visible') { lastPull = 0; refresh(); } }, 10 * 60000);
 
   async function start() {
-    KEY = await crypto.subtle.importKey('raw', b64d(RAW), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode('mng-topic:' + RAW)));
+    // the short code in the link is stretched into the real 256-bit key (slow on purpose, so it can't be guessed)
+    const base = await crypto.subtle.importKey('raw', te.encode(RAW), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('ahdaf-mng-v2'), iterations: 150000 }, base, 256));
+    KEY = await crypto.subtle.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const tb = te.encode('mng-topic:'), hin = new Uint8Array(tb.length + 32); hin.set(tb); hin.set(bits, tb.length);
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', hin));
     TOPIC = 'mng' + [...h.subarray(0, 14)].map(x => x.toString(16).padStart(2, '0')).join('');
     const cache = ls.get('mng-cache:' + TOPIC, null);
     const hasCache = !!(cache && cache.docs && Object.keys(cache.docs).length);

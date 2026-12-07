@@ -2,7 +2,7 @@
 //   node tools/sync.cjs <state.enc>                 (run by .github/workflows/sync.yml every 5 minutes)
 //   node tools/sync.cjs <state.enc> --seed docs.json (first time: build the state from plain documents)
 //   node tools/sync.cjs <state.enc> --dump out.json  (read the state, for checks)
-// The key comes from the MNG_KEY environment variable (the part after #k= in the team link).
+// The code comes from the MNG_KEY environment variable (the 10 characters after # in the team link).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +11,7 @@ const { subtle } = globalThis.crypto;
 const getRandomValues = a => globalThis.crypto.getRandomValues(a);
 
 const RAW = (process.env.MNG_KEY || '').trim();
-if (!/^[A-Za-z0-9_-]{43}$/.test(RAW)) { console.error('MNG_KEY missing or malformed'); process.exit(1); }
+if (!/^[2-9a-km-zA-HJ-NP-Z]{10}$/.test(RAW)) { console.error('MNG_KEY missing or malformed'); process.exit(1); }
 const NTFY = process.env.MNG_NTFY || 'https://ntfy.sh/';
 const file = process.argv[2] || 'state.enc';
 const flag = process.argv[3], arg = process.argv[4];
@@ -20,8 +20,10 @@ const b64e = b => Buffer.from(b).toString('base64url');
 const b64d = s => new Uint8Array(Buffer.from(s, 'base64url'));
 
 async function main() {
-  const key = await subtle.importKey('raw', b64d(RAW), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const h = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode('mng-topic:' + RAW)));
+  const base = await subtle.importKey('raw', new TextEncoder().encode(RAW), 'PBKDF2', false, ['deriveBits']);
+  const bits = Buffer.from(await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('ahdaf-mng-v2'), iterations: 150000 }, base, 256));
+  const key = await subtle.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const h = new Uint8Array(await subtle.digest('SHA-256', Buffer.concat([Buffer.from('mng-topic:'), bits])));
   const topic = 'mng' + Buffer.from(h.subarray(0, 14)).toString('hex');
   const enc = async (prefix, obj) => {
     const iv = getRandomValues(new Uint8Array(12));
@@ -43,7 +45,7 @@ async function main() {
     const out = {};
     for (const p of Object.keys(st.docs).sort()) { const v = C.view(st.docs[p]); if (v) out[p] = v; }
     fs.writeFileSync(arg, JSON.stringify({ at: st.at, seen: Object.keys(st.seen).length, docs: out }, null, 1));
-    console.log('topic', topic, 'docs', Object.keys(out).length);
+    console.log('docs', Object.keys(out).length);
     return;
   }
 
@@ -72,10 +74,10 @@ async function main() {
     }
   }
   C.compact(st, Date.now());
-  if (JSON.stringify(st) === before) { console.log('topic', topic, '- no new changes'); return; }
+  if (JSON.stringify(st) === before) { console.log('no new changes'); return; }
   st.v = 1; st.at = Date.now();
   fs.writeFileSync(file, await enc('s1.', st));
-  console.log('topic', topic, '- saved', applied, 'new changes');
+  console.log('saved', applied, 'new changes');
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=1\n');
 }
 main().catch(e => { console.error(e); process.exit(1); });
